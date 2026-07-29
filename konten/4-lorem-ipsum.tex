@@ -1,0 +1,501 @@
+\section{Testing and Evaluation}
+
+This chapter details the testing scenarios, experimental results, and an in-depth architectural analysis of the Retrieval-Augmented Generation (RAG) system deployed for the SAKAI help desk. The evaluation focuses on assessing the effectiveness of various text chunking methods—Fixed-Size, Semantic, Recursive, Propositional, and Topic-Aware—applied to Academic Guideline documents. The evaluation is divided into two primary phases. This section exclusively details the first phase: evaluating comparative parameter variations for each text segmentation method to determine the most optimal configuration.
+
+\subsection{Phase I: Parameter Size Optimization}
+
+This testing phase focuses on a comparative evaluation of various parameter variations for each method to determine the optimal configuration. For the fixed-size and recursive methods, experiments were conducted by varying the chunk size within the range of 500 to 1000 characters, accompanied by a constant 15\% overlap parameter. For the propositional segmentation method, the test focused on modifying the aggregation of atomic facts, ranging from 1 to 5 propositions within a single chunk. Meanwhile, the semantic algorithm was tested using a maximum chunk size between 500 and 1000 characters, with the minimum boundary dynamically set at 15\% of the maximum size to prevent premature information truncation. The multi-granular approach utilized a hierarchical structure with parent chunks ranging from 500 to 1000 characters and a 15\% overlap, while the child chunk was configured to be equivalent to the parent's overlap value and additionally implemented a 15\% internal overlap. Furthermore, the topic-aware method was tested by modifying the topic shift sensitivity threshold within the 80th to 95th percentile range (p80 to p95). The output data from these experimental configurations was then comprehensively quantified and analyzed.
+
+\subsubsection{Fixed-Size Chunking}
+
+Based on the retrieval metric evaluation (Table \ref{tab:fixed_retrieval}), the fixed-size method demonstrates a clear architectural trade-off between ranking quality (NDCG) and document retrieval completeness (Recall). In terms of ranking quality, all size variations show highly stable performance with scores consistently above 0.950. The \texttt{fixed\_600\_90} configuration emerged as the most optimal for ranking documents, recording the highest scores at 0.970 for NDCG@5 and 0.972 for NDCG@10. The semantic density at this 600-character ratio proved to be the most balanced, allowing the search algorithm to accurately prioritize the most relevant information at the top ranks. Interestingly, a ranking resurgence occurred at the largest size (\texttt{fixed\_1000\_150}), which rebounded to an NDCG@5 of 0.968 and an NDCG@10 of 0.972, as the expansive text window successfully encapsulated entire narrative sections. 
+
+Conversely, observations regarding retrieval completeness indicate a linear downward trend in Recall scores as the chunk size increases. The smallest configuration, \texttt{fixed\_500\_75}, dominated retrieval completeness by achieving a Recall@5 of 0.800 and a Recall@10 of 0.860. When chunk sizes expanded to 900 and 1000 characters, an excessive amount of secondary or supplementary lexical information was incorporated into a single vector space, triggering information overload (noise). This vector meaning dilution ultimately obscured semantic distance calculations and reduced the system's probability of retrieving all relevant document fragments, with the Recall score plummeting to its lowest point at the 1000-character size (0.640 for Recall@5 and 0.680 for Recall@10).
+
+\begin{table}[htbp]
+\caption{Retrieval Performance (NDCG and Recall) of Fixed-Size Method}
+\label{tab:fixed_retrieval}
+\begin{center}
+\begin{tabular}{lcccc}
+\hline
+\textbf{Conf} & \textbf{NDCG@5} & \textbf{NDCG@10} & \textbf{Recall@5} & \textbf{Recall@10} \\
+\hline
+fixed\_500\_75 & 0.961 & 0.969 & 0.800 & 0.860 \\
+fixed\_600\_90 & 0.970 & 0.972 & 0.780 & 0.800 \\
+fixed\_700\_105 & 0.957 & 0.963 & 0.690 & 0.740 \\
+fixed\_800\_120 & 0.957 & 0.963 & 0.730 & 0.760 \\
+fixed\_900\_135 & 0.957 & 0.961 & 0.660 & 0.690 \\
+fixed\_1000\_150 & 0.968 & 0.972 & 0.640 & 0.680 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+Transitioning to the final generation quality analyzed via the DeepEval framework (Table \ref{tab:fixed_deepeval}), the performance trend is inversely proportional to the retrieval phase. During the generation phase (LLM-as-a-Judge), larger chunk sizes dominated answer quality. The \texttt{fixed\_900\_135} configuration proved to be the superior architecture. Its significant advantage is evident in the Faithfulness metric, which reached a peak of 0.84, and Context Precision at 0.82. This phenomenon proves that a broader context window (900 characters) is capable of maintaining the sentence structure and document narrative intact, thereby drastically suppressing the rate of LLM hallucination. Conversely, for smaller sizes such as \texttt{fixed\_500\_75}, the Faithfulness score degraded to 0.75, and Answer Fluency hit its lowest point (0.34) because the LLM received semantically truncated sentences.
+
+\begin{table}[htbp]
+\caption{Generative Quality (DeepEval) of Fixed-Size Method}
+\label{tab:fixed_deepeval}
+\begin{center}
+\begin{tabular}{lcccc}
+\hline
+\textbf{Conf} & \textbf{Cont Prec} & \textbf{Faith} & \textbf{Ans Rel} & \textbf{Ans Fluency} \\
+\hline
+fixed\_500\_75 & 0.71 & 0.75 & 0.79 & 0.34 \\
+fixed\_600\_90 & 0.71 & 0.77 & 0.76 & 0.33 \\
+fixed\_700\_105 & 0.74 & 0.74 & 0.81 & 0.42 \\
+fixed\_800\_120 & 0.72 & 0.81 & 0.69 & 0.37 \\
+fixed\_900\_135 & 0.82 & 0.84 & 0.71 & 0.43 \\
+fixed\_1000\_150 & 0.82 & 0.79 & 0.79 & 0.37 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+\begin{table}[htbp]
+\caption{Computational Load and Retrieval Latency: Fixed-Size Method}
+\label{tab:fixed_latency}
+\begin{center}
+\begin{tabular}{lcc}
+\hline
+\textbf{Method} & \textbf{Avg. Chunks} & \textbf{Ret Lat (ms)} \\
+\hline
+fixed\_500\_75 & 107 & 5 \\
+fixed\_600\_90 & 89 & 5 \\
+fixed\_700\_105 & 76 & 5 \\
+fixed\_800\_120 & 67 & 4 \\
+fixed\_900\_135 & 60 & 4 \\
+fixed\_1000\_150 & 54 & 4 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+Based on the consolidation of all tests—ranging from ranking quality and document retrieval to DeepEval generative metrics and computational load (Table \ref{tab:fixed_latency})—the \texttt{fixed\_900\_135} configuration is concluded to be the most optimal overall parameter for this architecture.
+
+\subsubsection{Recursive Chunking}
+
+The analysis of retrieval metrics (Table \ref{tab:rec_retrieval}) demonstrates that the recursive segmentation method possesses highly robust characteristics at smaller text sizes. Regarding ranking quality, all parameter variations prove highly stable by consistently recording NDCG values above 0.96. This stability indicates that the recursive algorithm, which naturally splits text based on punctuation hierarchy, successfully preserves semantic boundaries across various size ranges. The \texttt{recursive\_500\_75} configuration led the metrics with the highest scores on NDCG@5 (0.982) and NDCG@10 (0.978). Fluctuations and downward trends in scores occurred when the chunk size was increased; \texttt{recursive\_500\_75} successfully achieved a highly impressive Recall@10 of 0.930, whereas larger configurations like \texttt{recursive\_1000\_150} plummeted to 0.820. 
+
+\begin{table}[htbp]
+\caption{Retrieval Performance (NDCG and Recall) of Recursive Chunking}
+\label{tab:rec_retrieval}
+\begin{center}
+\begin{tabular}{lcccc}
+\hline
+\textbf{Conf} & \textbf{NDCG@5} & \textbf{NDCG@10} & \textbf{Recall@5} & \textbf{Recall@10} \\
+\hline
+recur\_500\_75 & 0.982 & 0.978 & 0.860 & 0.930 \\
+recur\_600\_90 & 0.975 & 0.971 & 0.790 & 0.830 \\
+recur\_700\_105 & 0.969 & 0.974 & 0.830 & 0.860 \\
+recur\_800\_120 & 0.967 & 0.968 & 0.800 & 0.840 \\
+recur\_900\_135 & 0.977 & 0.976 & 0.780 & 0.830 \\
+recur\_1000\_150 & 0.977 & 0.975 & 0.780 & 0.820 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+Moving to the evaluation of the generation phase using the DeepEval framework (Table \ref{tab:rec_deepeval}), the test results indicate dynamic performance that is inversely proportional to the retrieval phase. At this stage, architectures with larger chunk sizes demonstrated dominance, with \texttt{recursive\_800\_120} emerging as the superior configuration overall. This success is supported by an excellent performance balance, particularly in the Faithfulness (0.88) and Context Precision (0.73) metrics, which proves that an 800-character window is capable of supplying complete document narratives. Conversely, when the size limit was reduced too extremely, such as in \texttt{recursive\_500\_75}, AI generation quality degraded, characterized by plummeting Answer Relevance (0.68) and Answer Fluency (0.34).
+
+\begin{table}[htbp]
+\caption{Generative Quality (DeepEval) of Recursive Chunking}
+\label{tab:rec_deepeval}
+\begin{center}
+\begin{tabular}{lcccc}
+\hline
+\textbf{Conf} & \textbf{Cont Prec} & \textbf{Faith} & \textbf{Ans Rel} & \textbf{Ans Fluency} \\
+\hline
+recur\_500\_75 & 0.74 & 0.83 & 0.68 & 0.34 \\
+recur\_600\_90 & 0.69 & 0.89 & 0.79 & 0.37 \\
+recur\_700\_105 & 0.63 & 0.75 & 0.68 & 0.35 \\
+recur\_800\_120 & 0.73 & 0.88 & 0.75 & 0.38 \\
+recur\_900\_135 & 0.77 & 0.88 & 0.73 & 0.38 \\
+recur\_1000\_150 & 0.69 & 0.88 & 0.62 & 0.38 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+\begin{table}[htbp]
+\caption{Computational Load and Retrieval Latency: Recursive Method}
+\label{tab:rec_latency}
+\begin{center}
+\begin{tabular}{lcc}
+\hline
+\textbf{Method} & \textbf{Avg. Chunks} & \textbf{Ret Lat (ms)} \\
+\hline
+recur\_500\_75 & 122 & 39 \\
+recur\_600\_90 & 102 & 32 \\
+recur\_700\_105 & 87 & 33 \\
+recur\_800\_120 & 77 & 30 \\
+recur\_900\_135 & 70 & 31 \\
+recur\_1000\_150 & 64 & 31 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+Based on this consolidation, \texttt{recursive\_800\_120} is concluded as the most optimal segmentation parameter to implement. This configuration efficiently reduces the number of text segments to 77 chunks per document and successfully records the fastest search computation time (30 ms) in its class.
+
+\subsubsection{Semantic Chunking}
+
+Based on the document retrieval evaluation (Table \ref{tab:sem_retrieval}), the performance of the semantic segmentation method exhibits a much superior stability pattern compared to fixed-size and recursive methods. In terms of ranking quality, all parameter variations recorded highly consistent scores, with NDCG@5 and NDCG@10 firmly anchored above 0.97. This extraordinary ranking stability proves that the cutting algorithm, driven by sentence meaning transitions and topic shifts, is capable of producing highly dense semantic vector representations. The \texttt{semantic\_600\_90} configuration performed exceptionally well, touching peak scores for Recall@5 (0.820) and maintaining Recall@10 at 0.850. 
+
+\begin{table}[htbp]
+\caption{Retrieval Performance (NDCG and Recall) of Semantic Chunking}
+\label{tab:sem_retrieval}
+\begin{center}
+\begin{tabular}{lcccc}
+\hline
+\textbf{Configuration} & \textbf{NDCG@5} & \textbf{NDCG@10} & \textbf{Recall@5} & \textbf{Recall@10} \\
+\hline
+semantic\_500\_75 & 0.986 & 0.984 & 0.810 & 0.850 \\
+semantic\_600\_90 & 0.972 & 0.971 & 0.820 & 0.850 \\
+semantic\_700\_105 & 0.981 & 0.979 & 0.810 & 0.830 \\
+semantic\_800\_120 & 0.971 & 0.971 & 0.820 & 0.850 \\
+semantic\_900\_135 & 0.977 & 0.977 & 0.810 & 0.820 \\
+semantic\_1000\_150 & 0.983 & 0.980 & 0.750 & 0.780 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+Transitioning to the review of generation output quality through the DeepEval framework (Table \ref{tab:sem_deepeval}), the semantic segmentation method demonstrates a comparative advantage in maintaining information integrity. The metric analysis shows that the \texttt{semantic\_600\_90} configuration specifically shines in the Faithfulness metric, reaching a highly impressive figure of 0.89, alongside a surge in Context Precision to 0.69. This effectively suppresses the LLM's tendency to fabricate or hallucinate data.
+
+\begin{table}[htbp]
+\caption{Generative Quality (DeepEval) of Semantic Chunking}
+\label{tab:sem_deepeval}
+\begin{center}
+\begin{tabular}{lcccc}
+\hline
+\textbf{Conf} & \textbf{Cont Prec} & \textbf{Faith} & \textbf{Ans Rel} & \textbf{Ans Fluency} \\
+\hline
+semantic\_500\_75 & 0.65 & 0.93 & 0.70 & 0.36 \\
+semantic\_600\_90 & 0.69 & 0.89 & 0.71 & 0.35 \\
+semantic\_700\_105 & 0.63 & 0.86 & 0.78 & 0.34 \\
+semantic\_800\_120 & 0.69 & 0.74 & 0.69 & 0.39 \\
+semantic\_900\_135 & 0.70 & 0.82 & 0.70 & 0.39 \\
+semantic\_1000\_150 & 0.74 & 0.81 & 0.74 & 0.39 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+\begin{table}[htbp]
+\caption{Computational Load and Retrieval Latency: Semantic Method}
+\label{tab:sem_latency}
+\begin{center}
+\begin{tabular}{lcc}
+\hline
+\textbf{Method} & \textbf{Avg. Chunks} & \textbf{Ret Lat(ms)} \\
+\hline
+semantic\_500\_75 & 94 & 31 \\
+semantic\_600\_90 & 78 & 30 \\
+semantic\_700\_105 & 67 & 31 \\
+semantic\_800\_120 & 59 & 29 \\
+semantic\_900\_135 & 52 & 30 \\
+semantic\_1000\_150 & 47 & 29 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+Based on the synthesis of all evaluation stages, the \texttt{semantic\_600\_90} configuration is determined as the most optimal parameter for Semantic Chunking. The 600-character boundary provides highly ideal spatial freedom for the internal semantic model to precisely isolate single core ideas before transitioning to the next sub-topic.
+
+\subsubsection{Propositional Chunking}
+
+The analysis of retrieval metrics (Table \ref{tab:prop_retrieval}) shows that the Propositional Chunking method possesses extremely high performance stability in document ranking but reveals interesting dynamics regarding search completeness (Recall). In terms of ranking quality, all parameter configurations consistently maintain NDCG@5 and NDCG@10 values above 0.95. The Recall@10 value experienced an optimal surge at \texttt{propositional\_2}, reaching a peak of 0.900, and again showed high stability at \texttt{propositional\_4} with a score of 0.890. 
+
+\begin{table}[htbp]
+\caption{Retrieval Performance (NDCG and Recall) of Propositional Chunking}
+\label{tab:prop_retrieval}
+\begin{center}
+\begin{tabular}{lcccc}
+\hline
+\textbf{Configuration} & \textbf{NDCG@5} & \textbf{NDCG@10} & \textbf{Recall@5} & \textbf{Recall@10} \\
+\hline
+propositional\_1 & 0.981 & 0.978 & 0.780 & 0.850 \\
+propositional\_2 & 0.970 & 0.968 & 0.830 & 0.900 \\
+propositional\_3 & 0.972 & 0.970 & 0.820 & 0.860 \\
+propositional\_4 & 0.958 & 0.955 & 0.810 & 0.890 \\
+propositional\_5 & 0.971 & 0.969 & 0.820 & 0.840 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+Shifting to the generative output quality of the LLM (Table \ref{tab:prop_deepeval}), the Propositional Chunking method demonstrates a very strong positive correlation pattern between the number of propositions per chunk and the model's level of compliance. The \texttt{propositional\_5} configuration excelled in pure factual faithfulness (Faithfulness 0.92), but this configuration began to experience significant degradation in aspects of Answer Relevance, plummeting to 0.61, and language fluency (Answer Fluency), dropping to 0.37. 
+
+\begin{table}[htbp]
+\caption{Generative Quality (DeepEval) of Propositional Chunking}
+\label{tab:prop_deepeval}
+\begin{center}
+\begin{tabular}{lcccc}
+\hline
+\textbf{Conf} & \textbf{Cont Prec} & \textbf{Faith} & \textbf{Ans Rel} & \textbf{Ans Fluency} \\
+\hline
+propositional\_1 & 0.51 & 0.81 & 0.62 & 0.43 \\
+propositional\_2 & 0.60 & 0.85 & 0.75 & 0.46 \\
+propositional\_3 & 0.64 & 0.88 & 0.76 & 0.44 \\
+propositional\_4 & 0.67 & 0.90 & 0.76 & 0.41 \\
+propositional\_5 & 0.73 & 0.92 & 0.61 & 0.37 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+\begin{table}[htbp]
+\caption{Computational Load and Retrieval Latency: Propositional Method}
+\label{tab:prop_latency}
+\begin{center}
+\begin{tabular}{lcc}
+\hline
+\textbf{Method} & \textbf{Avg Chunks} & \textbf{Ret Lat (ms)} \\
+\hline
+propositional\_1 & 538 & 19 \\
+propositional\_2 & 270 & 14 \\
+propositional\_3 & 180 & 15 \\
+propositional\_4 & 135 & 49 \\
+propositional\_5 & 108 & 42 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+Based on a comprehensive analysis, the \texttt{propositional\_3} configuration is concluded to be the most optimal and balanced parameter. This configuration successfully reduces the storage burden to only 180 chunks with highly rapid search latency stability (15 ms), while maintaining answer relevance at its highest peak (0.76).
+
+\subsubsection{Multi-Granular Chunking}
+
+The analysis of retrieval metrics (Table \ref{tab:multi_retrieval}) reveals a highly specific performance distribution pattern for the Multi-Granular segmentation method. In terms of document ranking quality, the entire parameter range demonstrated adequate stability, with NDCG metrics holding constant between 0.94 and 0.96. However, there is a consistent linear downward trend in the search completeness evaluation (Recall) as the chunk size enlarges. The configuration with the smallest boundary, namely \texttt{multi\_granular\_500\_75}, successfully dominated the system's capture capability with the highest Recall@10 score at 0.870.
+
+\begin{table}[htbp]
+\caption{Retrieval Performance (NDCG and Recall) of Multi-Granular Chunking}
+\label{tab:multi_retrieval}
+\begin{center}
+\begin{tabular}{lcccc}
+\hline
+\textbf{Konfigurasi} & \textbf{NDCG@5} & \textbf{NDCG@10} & \textbf{Recall@5} & \textbf{Recall@10} \\
+\hline
+mul\_gran\_500\_75 & 0.962 & 0.961 & 0.730 & 0.870 \\
+mul\_gran\_600\_90 & 0.953 & 0.954 & 0.770 & 0.820 \\
+mul\_gran\_700\_105 & 0.942 & 0.942 & 0.750 & 0.800 \\
+mul\_gran\_800\_120 & 0.949 & 0.950 & 0.740 & 0.820 \\
+mul\_gran\_900\_135 & 0.944 & 0.940 & 0.700 & 0.760 \\
+mul\_gran\_1000\_150 & 0.959 & 0.954 & 0.670 & 0.750 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+Evaluating output quality via the DeepEval framework (Table \ref{tab:multi_deepeval}) shows performance dominance in the aspect of factual compliance (Faithfulness) as well as an increase in targeting precision (Answer Relevance) at larger document ratios. The Faithfulness parameter achieved its highest score on the \texttt{multi\_granular\_900\_135} configuration with a score of 0.88.
+
+\begin{table}[htbp]
+\caption{Generative Quality (DeepEval) of Multi-Granular Chunking}
+\label{tab:multi_deepeval}
+\begin{center}
+\begin{tabular}{lcccc}
+\hline
+\textbf{Conf} & \textbf{Cont Prec} & \textbf{Faith} & \textbf{Ans Rel} & \textbf{Ans Fluency} \\
+\hline
+mul\_gran\_500\_75 & 0.64 & 0.87 & 0.67 & 0.35 \\
+mul\_gran\_600\_90 & 0.60 & 0.85 & 0.71 & 0.39 \\
+mul\_gran\_700\_105 & 0.68 & 0.81 & 0.72 & 0.39 \\
+mul\_gran\_800\_120 & 0.58 & 0.76 & 0.75 & 0.37 \\
+mul\_gran\_900\_135 & 0.68 & 0.88 & 0.70 & 0.34 \\
+mul\_gran\_1000\_150 & 0.64 & 0.78 & 0.76 & 0.37 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+\begin{table}[htbp]
+\caption{Perbandingan Beban Komputasi dan Latensi Pencarian pada Metode Multi-Granular}
+\label{tab:multi_latency}
+\begin{center}
+\begin{tabular}{lcc}
+\hline
+\textbf{Method} & \textbf{Avg Chunks} & \textbf{Ret Lat (ms)} \\
+\hline
+mul\_gran\_500\_75 & 1126 & 80 \\
+mul\_gran\_600\_90 & 908 & 68 \\
+mul\_gran\_700\_105 & 822 & 65 \\
+mul\_gran\_800\_120 & 765 & 54 \\
+mul\_gran\_900\_135 & 693 & 51 \\
+mul\_gran\_1000\_150 & 644 & 48 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+Based on the comprehensive review, \texttt{multi\_granular\_900\_135} is concluded as the most optimal and secure parameter to implement. A context window of 900 characters proved to be the most precise in entirely encapsulating an administrative rule, validated by the highest Faithfulness metric achievement (0.88) alongside a significant reduction in database load to 693 chunks.
+
+\subsubsection{Topic-Aware Chunking}
+
+The performance evaluation of the document retrieval phase for the Topic-Aware algorithm (Table \ref{tab:topic_retrieval}) shows metric movement characteristics that are heavily influenced by the topic shift threshold. NDCG@5 and NDCG@10 values consistently sat above 0.97, proving that this algorithm successfully preserves semantic identity purity. However, a contrasting dynamic is visible in the document completeness metric (Recall), where a downward trend occurred alongside increasing parameter values. The \texttt{topic\_aware\_p80} configuration led with the highest capture rate at a Recall@10 of 0.760.
+
+\begin{table}[htbp]
+\caption{Hasil Pengujian NDCG dan Recall pada Metode Topic Aware Chunking}
+\label{tab:topic_retrieval}
+\begin{center}
+\begin{tabular}{lcccc}
+\hline
+\textbf{Konfigurasi} & \textbf{NDCG@5} & \textbf{NDCG@10} & \textbf{Recall@5} & \textbf{Recall@10} \\
+\hline
+topic\_aware\_p80 & 0.982 & 0.976 & 0.730 & 0.760 \\
+topic\_aware\_p85 & 0.983 & 0.978 & 0.670 & 0.750 \\
+topic\_aware\_p90 & 0.972 & 0.970 & 0.630 & 0.680 \\
+topic\_aware\_p95 & 0.980 & 0.974 & 0.550 & 0.620 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+Turning to the review of generative output quality (Table \ref{tab:topic_deepeval}), the Topic-Aware method proved to have vastly superior context comprehension sharpness. The \texttt{topic\_aware\_p90} configuration appeared absolutely dominant, specifically visualized in its achievement of the Context Precision metric touching the peak (0.74) as well as Answer Relevance (0.77). More crucially, the model's level of compliance with the facts of the original document (Faithfulness) reached a highly impressive figure of 0.89.
+
+\begin{table}[htbp]
+\caption{Hasil Pengujian Generasi (DeepEval) pada Metode Topic Aware Chunking}
+\label{tab:topic_deepeval}
+\begin{center}
+\begin{tabular}{lcccc}
+\hline
+\textbf{Conf} & \textbf{Cont Prec} & \textbf{Faith} & \textbf{Ans Rel} & \textbf{Ans Fluency} \\
+\hline
+topic\_aware\_p80 & 0.71 & 0.85 & 0.66 & 0.42 \\
+topic\_aware\_p85 & 0.72 & 0.86 & 0.66 & 0.49 \\
+topic\_aware\_p90 & 0.74 & 0.89 & 0.77 & 0.46 \\
+topic\_aware\_p95 & 0.68 & 0.87 & 0.73 & 0.50 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+\begin{table}[htbp]
+\caption{Perbandingan Beban Komputasi dan Latensi Pencarian pada Metode Topic-Aware}
+\label{tab:topic_latency}
+\begin{center}
+\begin{tabular}{lcc}
+\hline
+\textbf{Method} & \textbf{Avg Chunks} & \textbf{Ret Lat (ms)} \\
+\hline
+topic\_aware\_p80 & 68 & 11 \\
+topic\_aware\_p85 & 51 & 10 \\
+topic\_aware\_p90 & 35 & 6 \\
+topic\_aware\_p95 & 18 & 7 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+Based on the comprehensive analysis of computational efficiency (Table \ref{tab:topic_latency}) and generation quality evaluation, the \texttt{topic\_aware\_p90} configuration is concluded as the most superior and optimal parameter. From a system efficiency standpoint, this configuration successfully performed highly significant data compression, reducing the number of document fragmentations to an average of only 35 chunks with the fastest latency at 6 ms.
+
+\subsection{Phase II: Comparative Method Analysis}
+
+In this final comparative phase, a holistic evaluation is conducted by pitching the best-performing parameters from each segmentation method against one another. The objective is to determine the most superior and balanced text chunking architecture for the SAKAI system. The selected champion configurations include: the conventional \texttt{fixed\_900\_135}, the punctuation-based \texttt{recursive\_800\_120}, the meaning-based \texttt{semantic\_600\_90}, the atomic fact extractor \texttt{propositional\_3}, the hierarchical \texttt{multi\_granular\_900\_135}, and the dynamic \texttt{topic\_aware\_p90}. All methods are evaluated fairly across retrieval effectiveness (NDCG and Recall), generative AI quality (DeepEval framework), and real-world computational efficiency.
+
+\subsubsection{Retrieval Effectiveness (NDCG and Recall)}
+
+The evaluation of document ranking and retrieval completeness during the search phase is analyzed using NDCG and Recall metrics at the top 5 and 10 results. Table \ref{tab:phase2_retrieval} summarizes the retrieval performance across the six champion configurations.
+
+\begin{table}[htbp]
+\caption{Comparative Retrieval Performance (NDCG and Recall)}
+\label{tab:phase2_retrieval}
+\begin{center}
+\begin{tabular}{lcccc}
+\hline
+\textbf{Method} & \textbf{NDCG@5} & \textbf{NDCG@10} & \textbf{Recall@5} & \textbf{Recall@10} \\
+\hline
+prop\_3 & 0.974 & 0.971 & 0.810 & 0.850 \\
+sem\_600\_90 & 0.972 & 0.971 & 0.820 & 0.850 \\
+top\_awa\_p90 & 0.972 & 0.970 & 0.630 & 0.680 \\
+rec\_800\_120 & 0.967 & 0.968 & 0.800 & 0.840 \\
+fix\_900\_135 & 0.957 & 0.961 & 0.660 & 0.690 \\
+mul\_gran\_900\_135 & 0.944 & 0.941 & 0.700 & 0.760 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+In terms of ranking efficacy, the \texttt{propositional\_3} method emerges as the highest performer, recording an NDCG@5 of 0.974. This absolute superiority is driven by its architectural characteristic of extracting exactly three independent factual sentences, resulting in a highly dense semantic vector that aligns perfectly with user intents. The \texttt{semantic\_600\_90} and \texttt{topic\_aware\_p90} methods closely follow, both achieving an NDCG@5 of 0.972, proving that dynamic boundaries based on semantic shifts prevent vector dilution and maintain top-tier ranking stability. 
+
+However, evaluating retrieval completeness (Recall) reveals significant disparities. The \texttt{semantic\_600\_90} and \texttt{propositional\_3} configurations lead the performance with identical Recall@10 scores of 0.850, as their precise semantic boundaries effectively capture relevant documents without triggering information overload. The \texttt{recursive\_800\_120} method demonstrates highly competitive capture capabilities (Recall@10: 0.840), proving that mid-sized texts respecting punctuation hierarchy preserve contextual integrity exceptionally well. Conversely, \texttt{fixed\_900\_135} (0.690) and \texttt{topic\_aware\_p90} (0.680) recorded the lowest completeness scores. For the fixed-size method, this is a consequence of arbitrary cuts severing crucial keywords, whereas for the topic-aware method, it is an intentional trade-off where massive, highly compressed topic blocks are retrieved in smaller quantities but contain comprehensive narratives.
+
+\subsubsection{Generative Quality Evaluation (DeepEval Framework)}
+
+The end-to-end quality of the synthesized answers and the semantic purity of the fed documents are evaluated using six DeepEval metrics, categorized into context evaluation (Table \ref{tab:phase2_deepeval_ctx}) and answer evaluation (Table \ref{tab:phase2_deepeval_gen}).
+
+\begin{table}[htbp]
+\caption{Comparative Generative Quality: Context Metrics}
+\label{tab:phase2_deepeval_ctx}
+\begin{center}
+\begin{tabular}{lccc}
+\hline
+\textbf{Method} & \textbf{Ctx Recall} & \textbf{Ctx Prec} & \textbf{Ctx Rel} \\
+\hline
+fix\_900\_135 & 0.955 & 0.750 & 0.170 \\
+sem\_600\_90 & 0.930 & 0.733 & 0.227 \\
+rec\_800\_120 & 0.925 & 0.707 & 0.205 \\
+propo\_3 & 0.780 & 0.596 & 0.279 \\
+mul\_gran\_900\_135 & 0.805 & 0.652 & 0.173 \\
+top\_awa\_p90 & 0.809 & 0.695 & 0.175 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+\begin{table}[htbp]
+\caption{Comparative Generative Quality: Answer Metrics}
+\label{tab:phase2_deepeval_gen}
+\begin{center}
+\begin{tabular}{lccc}
+\hline
+\textbf{Method} & \textbf{Faith} & \textbf{Ans Rel} & \textbf{Ans Fluent} \\
+\hline
+fix\_900\_135 & 0.924 & 0.791 & 0.559 \\
+sema\_600\_90 & 0.792 & 0.810 & 0.485 \\
+rec\_800\_120 & 0.842 & 0.698 & 0.515 \\
+prop\_3 & 0.892 & 0.664 & 0.430 \\
+mul\_gran\_900\_135 & 0.905 & 0.672 & 0.500 \\
+top\_awa\_p90 & 0.886 & 0.746 & 0.440 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+The generative evaluation reveals several critical architectural trade-offs:
+\begin{itemize}
+    \item \textbf{Context Recall vs. Context Relevancy:} Configurations with larger text capacities, such as \texttt{fixed\_900\_135} (0.955), \texttt{semantic\_600\_90} (0.930), and \texttt{recursive\_800\_120} (0.925), dominate Context Recall, ensuring no essential background information is missed. However, this extensive context lowers Context Relevancy, as these chunks carry secondary narrative noise (e.g., \texttt{fixed\_900\_135} scored only 0.170). Conversely, \texttt{propositional\_3} achieved the highest Context Relevancy (0.279) by eliminating noise, but suffered in Context Recall (0.780) due to missing bridging narratives.
+    \item \textbf{Faithfulness (Anti-Hallucination):} The \texttt{fixed\_900\_135} configuration leads in factual compliance (0.924), followed by \texttt{multi\_granular\_900\_135} (0.905). This indicates a direct correlation between massive text windows and high Faithfulness; providing extensive, intact narratives acts as a strong guardrail against LLM hallucination. The \texttt{semantic\_600\_90} method struggled here (0.792) as smaller, strictly semantic groupings sometimes separated explanatory clauses from their parent paragraphs.
+    \item \textbf{Answer Relevancy and Fluency:} The \texttt{semantic\_600\_90} method excelled in Answer Relevancy (0.810), proving that semantically coherent blocks heavily concentrate the LLM's focus directly on the query. Meanwhile, \texttt{fixed\_900\_135} achieved the highest Answer Fluency (0.559) by preserving natural grammatical flows and conjunctions, whereas the heavily atomized \texttt{propositional\_3} scored lowest (0.430), resulting in rigid, disconnected responses.
+\end{itemize}
+
+\subsubsection{Computational Efficiency and System Overhead}
+
+System scalability and real-time operational viability are assessed through execution time (ingestion), retrieval latency, and average storage fragmentation. Table \ref{tab:phase2_efficiency} outlines these performance metrics.
+
+\begin{table}[htbp]
+\caption{Computational Efficiency, Latency, and Storage Overhead}
+\label{tab:phase2_efficiency}
+\begin{center}
+\begin{tabular}{lccc}
+\hline
+\textbf{Method} & \textbf{Chunk Time (s)} & \textbf{Ret Lat (ms)} & \textbf{Avg Chunks/Doc} \\
+\hline
+top\_awa\_p90 & 3.8700 & 12.2 & 34.6 \\
+fix\_900\_135 & 0.0005 & 27.6 & 59.6 \\
+rec\_800\_120 & 0.0051 & 33.8 & 77.1 \\
+sem\_600\_90 & 4.5900 & 42.0 & 77.9 \\
+prop\_3 & 1805.0000 & 35.2 & 179.9 \\
+mul\_gran\_900\_135 & 0.0900 & 50.6 & 693.1 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+The efficiency analysis exposes severe bottlenecks in advanced algorithms. The \texttt{propositional\_3} method requires an extreme 1805 seconds ($\sim$30.1 minutes) for preprocessing due to its reliance on LLM inference for sentence extraction, making it highly impractical for dynamic databases. Furthermore, the \texttt{multi\_granular\_900\_135} architecture causes massive database bloat (693.1 chunks per document) due to dual indexing, resulting in the slowest retrieval latency (50.6 ms). Conversely, \texttt{topic\_aware\_p90} demonstrates unmatched storage efficiency (34.6 chunks) and speed (12.2 ms), while conventional \texttt{fixed} and \texttt{recursive} methods offer near-instantaneous preprocessing (0.5 ms and 5.1 ms, respectively).
+
+\subsubsection{Conclusion of the Analysis}
+
+Based on a comprehensive review of real-time retrieval effectiveness, LLM generative quality, preprocessing efficiency, and vector database density, the \texttt{recursive\_800\_120} configuration is concluded as the optimal architectural choice for the SAKAI system. This method provides the most proportionate overall balance among all tested strategies. 
+
+In the retrieval phase, it maintains excellent ranking accuracy and context capture (NDCG@10: 0.968, Recall@10: 0.840), proving that respecting punctuation hierarchy preserves administrative integrity. In generation, it sustains solid Faithfulness (0.842), Precision (0.707), and Fluency (0.515), ensuring hallucination-resistant outputs. Crucially, it achieves this without fatal computational trade-offs, requiring only 5.1 milliseconds for ingestion, delivering a highly responsive 33.8 ms search latency, and keeping storage overhead low at 77.1 chunks per document. This balance establishes \texttt{recursive\_800\_120} as the most reliable and scalable segmentation architecture for long-term help desk operations.

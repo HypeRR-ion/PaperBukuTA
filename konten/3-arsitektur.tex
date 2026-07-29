@@ -1,0 +1,48 @@
+\section{System Architecture}
+\label{sec:System Architecture}
+
+The proposed system acts as a comprehensive testing framework designed to evaluate the impact of various text chunking methods on the performance of a Retrieval-Augmented Generation (RAG) system. As illustrated in Figure \ref{fig:flowchart Metodologi}, the experimental pipeline is divided into five sequential stages: data input, text preprocessing, chunking implementation, testing, and analysis.
+
+\begin{figure}[H]
+  \centering
+  % Ubah dengan nama file gambar dan ukuran yang akan digunakan
+  \includegraphics[scale=0.15]{gambar/flowchartMetodologi (1).jpg}
+  \caption{\emph{flowchart} Metodologi}
+  \label{fig:flowchart Metodologi}
+\end{figure}
+
+\subsection{Data Input and Preprocessing}
+The knowledge base for the RAG system consists of heterogeneous administrative documents, guidelines, and FAQs specifically applicable to the Computer Engineering Department of ITS. The dataset was collected in various formats, including PDF, JSON, and TXT. 
+
+Since RAG architectures are highly sensitive to input text quality, a robust preprocessing pipeline is required. This pipeline involves three main steps:
+1) \textbf{Text Extraction:} Utilizing Optical Character Recognition (OCR) to convert visually complex PDF layouts into plain text representations.
+2) \textbf{Text Cleaning:} Applying regular expressions (regex) to mass-eliminate non-semantic noises such as page numbers, headers, footers, and OCR artifacts.
+3) \textbf{Text Normalization:} Standardizing formatting, capitalization, and technical abbreviations to prevent the embedding model from misinterpreting identical entities.
+
+\subsection{Chunking Implementation}
+The core of this experiment lies in transforming the preprocessed text into manageable information units. To conduct a comprehensive comparative study, six distinct chunking strategies were implemented, as summarized in Table \ref{tab:chunking_methods}.
+
+\begin{table}[H]
+  \caption{Overview of Implemented Chunking Strategies}
+  \label{tab:chunking_methods}
+  \centering
+  \begin{tabular}{p{2.5cm} p{5.5cm}}
+    \toprule
+    \textbf{Method} & \textbf{Underlying Mechanism} \\
+    \midrule
+    Fixed-Size & Partitions text based on strict character/token limits with overlap; efficient but risks semantic loss. \\
+    Semantic & Uses the \textit{multilingual-e5-small} embedding model to split text dynamically at semantic shift boundaries. \\
+    Recursive & Hierarchically divides text using linguistic separators (e.g., periods, newlines) while enforcing an overlap constraint. \\
+    Propositional & Extracts atomic, standalone facts using the Qwen2.5 LLM with a 0.0 temperature for deterministic outputs. \\
+    Topic-Aware & Employs supervised learning (e.g., BERT) to detect discourse flow and isolate topic-coherent segments. \\
+    Multi-Granular & Utilizes a Parent-Child (Small-to-Big) retrieval approach to balance fine-grained precision and broad context recall. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Evaluation Setup}
+The testing framework evaluates the RAG architecture across two primary dimensions: Retrieval Performance and Generation Quality. A structured test set containing user queries, expected outputs, and reference contexts was synthetically generated using an LLM and subsequently validated manually.
+
+For the \textbf{Retrieval Phase}, semantic accuracy was assessed using Cosine Similarity thresholds (0.86 for Hit classification and 0.80 for ranking relevance). The performance was quantified using Semantic Recall@5, Semantic NDCG@5, and real-time computational latency. 
+
+For the \textbf{Generation Phase}, the end-to-end quality of the synthesized answers was rigorously assessed using the DeepEval framework. Operating under the LLM-as-a-Judge paradigm, this phase extracted claims and performed natural language reasoning to score six critical metrics: Contextual Precision, Contextual Relevancy, Contextual Recall, Faithfulness, Answer Relevancy, and Answer Fluency.
